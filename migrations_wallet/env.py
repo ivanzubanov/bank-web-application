@@ -16,6 +16,7 @@ if PROJECT_ROOT not in sys.path:
 
 from bank_wallet.config import settings
 from bank_wallet.database import Base
+from bank_wallet.models import AccountTable, OutBoxTable, CommissionsTable, TransactionTable
 
 alembic_config = context.config
 
