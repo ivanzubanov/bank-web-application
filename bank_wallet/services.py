@@ -1,17 +1,15 @@
 import decimal
-import json
-from importlib.resources import Resource
-from typing import List, Optional
-from sqlalchemy import select
+from typing import Sequence
+from sqlalchemy import select, insert
 from pydantic import UUID4
 from sqlalchemy.ext.asyncio import AsyncSession
-from fastapi import HTTPException, status
+from sqlalchemy.dialects.postgresql import insert
 
 from bank_wallet.exceptions import (
     InsufficientFundsError,
     CurrencyMismatchError,
     AccessDeniedError,
-    WalletBusinessException, ResourceNotFoundError
+    ResourceNotFoundError
 )
 from bank_wallet.models import (
     AccountTable,
@@ -97,6 +95,7 @@ class WalletService:
 
     async def transfer(
             self,
+            user_id: int,
             sender_account_id: int,
             receiver_account_id: int,
             amount: decimal.Decimal,
@@ -106,30 +105,32 @@ class WalletService:
         commission = (amount * rate).quantize(decimal.Decimal("0.01"), rounding=decimal.ROUND_HALF_UP)
         total_deduction = amount + commission
 
-        first_id, second_id = sorted([sender_account_id, receiver_account_id])
+        stmt = (
+            select(AccountTable)
+            .where(AccountTable.id.in_([sender_account_id, receiver_account_id]))
+            .order_by(AccountTable.id)
+            .with_for_update()
+        )
+        result = await self.db.execute(stmt)
+        accounts = result.scalars().all()
 
-        query_first = select(AccountTable).where(AccountTable.id == first_id).with_for_update()
-        query_second = select(AccountTable).where(AccountTable.id == second_id).with_for_update()
+        accounts_map = {a.id: a for a in accounts}
+        sender = accounts_map.get(sender_account_id)
+        receiver = accounts_map.get(receiver_account_id)
 
-        res_first = await self.db.execute(query_first)
-        acc_first = res_first.scalar_one_or_none()
-        if not acc_first:
-            raise WalletBusinessException(f"Account {first_id} not found")
-
-        res_second = await self.db.execute(query_second)
-        acc_second = res_second.scalar_one_or_none()
-        if not acc_second:
-            raise WalletBusinessException(f"Account {second_id} not found")
-
-        accounts_map = {acc_first.id: acc_first, acc_second.id: acc_second}
-        sender = accounts_map[sender_account_id]
-        receiver = accounts_map[receiver_account_id]
+        if not sender:
+            raise ResourceNotFoundError(f"Sender account {sender_account_id} not found")
+        if not receiver:
+            raise ResourceNotFoundError(f"Receiver account {receiver_account_id} not found")
 
         if sender.balance < total_deduction:
             raise InsufficientFundsError("Insufficient funds on sender account")
 
         if sender.currency != receiver.currency:
             raise CurrencyMismatchError("Currency mismatch for P2P transfer")
+
+        if sender.user_id != user_id:
+            raise AccessDeniedError("Access denied: You do not own the sender account")
 
         sender.balance -= total_deduction
         receiver.balance += amount
@@ -227,3 +228,50 @@ class WalletService:
         self.db.add(outbox_event)
 
         return transaction
+
+    async def update_commission(
+            self,
+            operation_type: TransactionTypeEnum,
+            rate: decimal.Decimal
+    ) -> CommissionsTable:
+        stmt = (
+            insert(CommissionsTable)
+            .values(operation_type=operation_type, rate=rate)
+            .on_conflict_do_update(
+                index_elements=[CommissionsTable.operation_type],
+                set_={"rate": rate}
+            )
+            .returning(CommissionsTable)
+        )
+
+        result = await self.db.execute(stmt)
+        await self.db.flush()
+        return result.scalar_one()
+
+    async def get_all_accounts(
+            self,
+            limit: int = 100,
+            offset: int = 0
+    ) -> Sequence[AccountTable]:
+        stmt = select(AccountTable).limit(limit).offset(offset)
+        result = await self.db.execute(stmt)
+        return result.scalars().all()
+
+    async def get_all_transactions(
+            self,
+            limit: int = 100,
+            offset: int = 0
+    ) -> Sequence[TransactionTable]:
+        stmt = (
+            select(TransactionTable)
+            .order_by(TransactionTable.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        result = await self.db.execute(stmt)
+        return result.scalars().all()
+
+    async def get_all_users_with_accounts(self) -> Sequence[int]:
+        stmt = select(AccountTable.user_id).distinct()
+        result = await self.db.execute(stmt)
+        return result.scalars().all()

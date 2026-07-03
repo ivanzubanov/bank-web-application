@@ -1,6 +1,6 @@
 import decimal
 from pydantic import BaseModel, Field, field_validator, ConfigDict
-from bank_wallet.models import TransactionTypeEnum
+from bank_wallet.models import TransactionTypeEnum, CurrencyEnum
 
 class DepositRequest(BaseModel):
     account_id: int
@@ -42,5 +42,21 @@ class TransactionResponse(BaseModel):
     currency: str
     commission: decimal.Decimal
     type: TransactionTypeEnum
+
+    model_config = ConfigDict(from_attributes=True)
+
+class AccountResponse(BaseModel):
+    id: int
+    user_id: int
+    currency: CurrencyEnum
+    balance: decimal.Decimal
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class CommissionResponse(BaseModel):
+    id: int
+    operation_type: TransactionTypeEnum
+    rate: decimal.Decimal
 
     model_config = ConfigDict(from_attributes=True)

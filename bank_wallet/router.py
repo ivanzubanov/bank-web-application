@@ -44,11 +44,13 @@ async def transfer(
     user_payload: dict = Depends(get_current_user_payload),
     db: AsyncSession = Depends(get_db),
 ):
+    user_id = int(user_payload.get("sub"))
     service = WalletService(db)
     return await handle_idempotent_operation(
         key=x_idempotency_key,
         db_session=db,
         action=lambda: service.transfer(
+            user_id=user_id,
             sender_account_id=body.sender_account_id,
             receiver_account_id=body.receiver_account_id,
             amount=body.amount,

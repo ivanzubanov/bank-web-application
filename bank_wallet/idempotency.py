@@ -66,6 +66,11 @@ async def handle_idempotent_operation(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Transaction is already being processed",
             )
+        if saved_status is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Transaction lock released. Please retry your request.",
+            )
         return json.loads(saved_status)
 
     try:

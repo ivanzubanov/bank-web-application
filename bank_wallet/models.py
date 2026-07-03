@@ -3,6 +3,7 @@ import decimal
 import datetime
 from enum import Enum
 from typing import Optional
+from sqlalchemy import Enum as SQLEnum
 from sqlalchemy import String, Numeric, ForeignKey, func, JSON, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -49,7 +50,10 @@ class TransactionTable(Base):
     commission: Mapped[decimal.Decimal] = mapped_column(
         Numeric(precision=12, scale=2), default=decimal.Decimal("0.00")
     )
-    type: Mapped[TransactionTypeEnum] = mapped_column(String(20))
+    type: Mapped[TransactionTypeEnum] = mapped_column(
+        SQLEnum(TransactionTypeEnum, native_enum=False),
+        nullable=False
+    )
     created_at: Mapped[datetime.datetime] = mapped_column(
         server_default=func.now()
     )
@@ -59,7 +63,8 @@ class CommissionsTable(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     operation_type: Mapped[TransactionTypeEnum] = mapped_column(
-        String(20), unique=True
+        SQLEnum(TransactionTypeEnum, native_enum=False),
+        unique=True
     )
     rate: Mapped[decimal.Decimal] = mapped_column(
         Numeric(precision=5, scale=4), default=decimal.Decimal("0.0000")
