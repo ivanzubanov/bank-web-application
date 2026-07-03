@@ -1,5 +1,5 @@
 import os
-from functools import cached_property, cache
+from functools import cached_property
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -10,8 +10,8 @@ class Settings(BaseSettings):
     AUTH_DB_PASSWORD: str
     AUTH_DB_NAME: str
 
-    AUTH_DB_HOST: str = "localhost"
-    AUTH_DB_PORT: int = 54311
+    AUTH_DB_HOST: str
+    AUTH_DB_PORT: int
 
     REDIS_URL: str
     KAFKA_BOOTSTRAP_SERVERS: str

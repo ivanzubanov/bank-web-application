@@ -5,10 +5,10 @@ from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, Asyn
 DATABASE_URL = (
     f"postgresql+asyncpg://"
     f"{settings.WALLET_DB_USER}:{settings.WALLET_DB_PASSWORD}"
-    f"@localhost:54312/{settings.WALLET_DB_NAME}"
+    f"@{settings.WALLET_DB_HOST}:{settings.WALLET_DB_PORT}/{settings.WALLET_DB_NAME}"
 )
 
-db_engine = create_async_engine(DATABASE_URL, echo=True)
+db_engine = create_async_engine(DATABASE_URL, echo=settings.DB_ECHO)
 
 AsyncSessionLocal = async_sessionmaker(
     bind=db_engine,
