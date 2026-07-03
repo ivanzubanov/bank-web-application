@@ -123,14 +123,20 @@ class WalletService:
         if not receiver:
             raise ResourceNotFoundError(f"Receiver account {receiver_account_id} not found")
 
+        if sender.user_id != user_id:
+            raise AccessDeniedError("Access denied: You do not own the sender account")
+
+        if not sender.is_user_active or sender.is_user_banned:
+            raise AccessDeniedError("Access denied: Sender account is inactive or banned")
+
+        if not receiver.is_user_active or receiver.is_user_banned:
+            raise AccessDeniedError("Access denied: Receiver account is inactive or banned")
+
         if sender.balance < total_deduction:
             raise InsufficientFundsError("Insufficient funds on sender account")
 
         if sender.currency != receiver.currency:
             raise CurrencyMismatchError("Currency mismatch for P2P transfer")
-
-        if sender.user_id != user_id:
-            raise AccessDeniedError("Access denied: You do not own the sender account")
 
         sender.balance -= total_deduction
         receiver.balance += amount
@@ -190,14 +196,21 @@ class WalletService:
         if from_account.user_id != user_id or to_account.user_id != user_id:
             raise AccessDeniedError("You do not own these accounts")
 
-        if from_account.balance < amount:
+        if not from_account.is_user_active or from_account.is_user_banned:
+            raise AccessDeniedError("Access denied: Account is inactive or banned")
+
+        commission_rate = await self.get_commission_rate(TransactionTypeEnum.EXCHANGE)
+        commission = (amount * commission_rate).quantize(decimal.Decimal("0.01"), rounding=decimal.ROUND_HALF_UP)
+        total_deduction = amount + commission
+
+        if from_account.balance < total_deduction:
             raise InsufficientFundsError("Insufficient funds on the source account")
 
         rate = await self.rates_provider.get_live_rate(from_account.currency, to_account.currency)
 
         target_amount = (amount * rate).quantize(decimal.Decimal("0.01"), rounding=decimal.ROUND_HALF_UP)
 
-        from_account.balance -= amount
+        from_account.balance -= total_deduction
         to_account.balance += target_amount
 
         transaction = TransactionTable(
@@ -206,7 +219,7 @@ class WalletService:
             receiver_account_id=to_account_id,
             amount=amount,
             currency=from_account.currency,
-            commission=decimal.Decimal("0.00"),
+            commission=commission,
             type=TransactionTypeEnum.EXCHANGE
         )
 
@@ -275,3 +288,23 @@ class WalletService:
         stmt = select(AccountTable.user_id).distinct()
         result = await self.db.execute(stmt)
         return result.scalars().all()
+
+    async def update_exchange_rate(
+            self,
+            from_currency: CurrencyEnum,
+            to_currency: CurrencyEnum,
+            rate: decimal.Decimal
+    ) -> ExchangeRateTable:
+        stmt = (
+            insert(ExchangeRateTable)
+            .values(from_currency=from_currency, to_currency=to_currency, rate=rate)
+            .on_conflict_do_update(
+                constraint="uq_from_to_currency",
+                set_={"rate": rate}
+            )
+            .returning(ExchangeRateTable)
+        )
+
+        result = await self.db.execute(stmt)
+        await self.db.flush()
+        return result.scalar_one()

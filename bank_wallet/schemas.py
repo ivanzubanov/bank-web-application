@@ -1,6 +1,21 @@
 import decimal
+import datetime
 from pydantic import BaseModel, Field, field_validator, ConfigDict
 from bank_wallet.models import TransactionTypeEnum, CurrencyEnum
+
+class ExchangeRateUpdateRequest(BaseModel):
+    from_currency: CurrencyEnum
+    to_currency: CurrencyEnum
+    rate: decimal.Decimal = Field(gt=0, max_digits=12, decimal_places=4)
+
+class ExchangeRateResponse(BaseModel):
+    id: int
+    from_currency: CurrencyEnum
+    to_currency: CurrencyEnum
+    rate: decimal.Decimal
+    updated_at: datetime.datetime
+
+    model_config = ConfigDict(from_attributes=True)
 
 class DepositRequest(BaseModel):
     account_id: int

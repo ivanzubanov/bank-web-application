@@ -10,6 +10,8 @@ from bank_wallet.schemas import (
     CommissionResponse,
     AccountResponse,
     TransactionResponse,
+    ExchangeRateUpdateRequest,
+    ExchangeRateResponse
 )
 
 admin_router = APIRouter(
@@ -57,3 +59,15 @@ async def get_all_users_with_accounts(
 ):
     service = WalletService(db)
     return await service.get_all_users_with_accounts()
+
+@admin_router.put("/rates", response_model=ExchangeRateResponse)
+async def update_exchange_rate(
+    body: ExchangeRateUpdateRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    service = WalletService(db)
+    return await service.update_exchange_rate(
+        from_currency=body.from_currency,
+        to_currency=body.to_currency,
+        rate=body.rate
+    )

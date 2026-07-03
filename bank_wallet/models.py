@@ -33,6 +33,8 @@ class AccountTable(Base):
     balance: Mapped[decimal.Decimal] = mapped_column(
         Numeric(precision=12, scale=2), default=decimal.Decimal
     )
+    is_user_active: Mapped[bool] = mapped_column(default=True)
+    is_user_banned: Mapped[bool] = mapped_column(default=False)
 
 class TransactionTable(Base):
     __tablename__ = "transactions"
