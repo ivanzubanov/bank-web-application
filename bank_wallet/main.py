@@ -8,7 +8,7 @@ from aiokafka import AIOKafkaProducer
 
 from bank_wallet import clients
 from bank_wallet.config import settings
-from bank_wallet.worker import listen_user_events
+from bank_wallet.worker import listen_user_events, run_outbox_relay
 from bank_wallet.router import wallet_router
 from bank_wallet.admin_router import admin_router
 
@@ -34,11 +34,13 @@ async def lifespan(app: FastAPI):
     await clients.kafka_producer.start()
 
     worker_task = asyncio.create_task(listen_user_events())
+    relay_task = asyncio.create_task(run_outbox_relay())
 
     yield
 
     worker_task.cancel()
-    await asyncio.gather(worker_task, return_exceptions=True)
+    relay_task.cancel()
+    await asyncio.gather(worker_task, relay_task, return_exceptions=True)
 
     if clients.redis_client:
         await clients.redis_client.close()
