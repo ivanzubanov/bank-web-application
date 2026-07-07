@@ -6,9 +6,10 @@ from pydantic import BaseModel
 from aiokafka import AIOKafkaConsumer
 from sqlalchemy import update, select
 
+from bank_wallet import clients
 from bank_wallet.config import settings
 from bank_wallet.database import AsyncSessionLocal
-from bank_wallet.models import AccountTable
+from bank_wallet.models import AccountTable, OutboxTable
 
 logger = logging.getLogger("bank_wallet_worker")
 
@@ -87,3 +88,43 @@ async def listen_user_events():
         raise
     finally:
         await consumer.stop()
+
+
+async def run_outbox_relay():
+    logger.info("Outbox relay worker started (ORM version).")
+
+    while True:
+        try:
+            async with AsyncSessionLocal() as session:
+                stmt = (
+                    select(OutboxTable)
+                    .order_by(OutboxTable.id)
+                    .limit(10)
+                    .with_for_update(skip_locked=True)
+                )
+
+                result = await session.execute(stmt)
+                messages = result.scalars().all()
+
+                if messages:
+                    for msg in messages:
+                        payload_bytes = json.dumps(msg.payload).encode("utf-8")
+
+                        if clients.kafka_producer:
+                            await clients.kafka_producer.send_and_wait(
+                                msg.topic,
+                                payload_bytes
+                            )
+                            await session.delete(msg)
+                            logger.info(f"Successfully relayed outbox message {msg.id} to topic '{msg.topic}'")
+
+                    await session.commit()
+                else:
+                    await asyncio.sleep(0.5)
+
+        except asyncio.CancelledError:
+            logger.info("Outbox relay worker stopped.")
+            raise
+        except Exception as e:
+            logger.error(f"Error in outbox relay loop: {e}")
+            await asyncio.sleep(2)

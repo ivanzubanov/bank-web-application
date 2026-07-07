@@ -91,6 +91,11 @@ async def handle_idempotent_operation(
             http_status = status.HTTP_400_BAD_REQUEST
         raise HTTPException(status_code=http_status, detail=wbe.message)
 
+    except HTTPException as he:
+        await db_session.rollback()
+        await manager.unlock_operation(key)
+        raise he
+
     except Exception as e:
         await db_session.rollback()
         await manager.unlock_operation(key)

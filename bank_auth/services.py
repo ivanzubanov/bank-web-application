@@ -455,3 +455,19 @@ async def ban_user(user_id: int, data: UserBanSchema, db: AsyncSession):
             detail="Infrastructure error. Failed to change ban status."
         )
 
+async def get_user_status_internal(user_id: int, db: AsyncSession):
+    query = select(UserTable).where(UserTable.id == user_id)
+    result = await db.execute(query)
+    user = result.scalar_one_or_none()
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+
+    return {
+        "is_active": user.is_active,
+        "is_banned": user.is_banned
+    }
+
