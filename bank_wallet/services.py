@@ -294,7 +294,7 @@ class WalletService:
         )
 
         result = await self.db.execute(stmt)
-        await self.db.flush()
+        await self.db.commit()
         return result.scalar_one()
 
     async def get_all_accounts(
@@ -325,6 +325,11 @@ class WalletService:
         result = await self.db.execute(stmt)
         return result.scalars().all()
 
+    async def get_user_accounts(self, user_id: int) -> Sequence[AccountTable]:
+        stmt = select(AccountTable).where(AccountTable.user_id == user_id)
+        result = await self.db.execute(stmt)
+        return result.scalars().all()
+
     async def update_exchange_rate(
             self,
             from_currency: CurrencyEnum,
@@ -342,5 +347,5 @@ class WalletService:
         )
 
         result = await self.db.execute(stmt)
-        await self.db.flush()
+        await self.db.commit()
         return result.scalar_one()

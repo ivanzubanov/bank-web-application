@@ -4,8 +4,14 @@ services:
     volumes:
       - .:/app
     working_dir: /app
+    env_file:
+      - .env
     environment:
       - PYTHONPATH=/app
+      - AUTH_DB_HOST=bank_auth_db
+      - AUTH_DB_PORT=5432
+      - WALLET_DB_HOST=bank_wallet_db
+      - WALLET_DB_PORT=5432
     networks:
       - bank_network
     depends_on:
