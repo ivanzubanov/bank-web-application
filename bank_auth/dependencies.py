@@ -1,8 +1,9 @@
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, status, Header
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 from bank_auth.utils import decode_jwt_token
 from bank_auth.models import UserRole
+from bank_auth.config import settings
 
 security = HTTPBearer()
 
@@ -30,3 +31,11 @@ class RoleChecker:
                 detail="Access denied"
             )
         return payload
+
+async def verify_internal_token(x_internal_token: str | None = Header(None, alias="X-Internal-Token")):
+    if not x_internal_token or x_internal_token != settings.INTERNAL_SECRET_TOKEN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: Invalid or missing internal token"
+        )
+    return x_internal_token

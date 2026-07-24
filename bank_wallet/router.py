@@ -10,6 +10,7 @@ from bank_wallet.schemas import (
     TransferRequest,
     ExchangeRequest,
     TransactionResponse,
+    AccountResponse
 )
 from bank_wallet.dependencies import get_current_user_payload
 
@@ -81,3 +82,12 @@ async def exchange(
         ),
         response_schema=TransactionResponse,
     )
+
+@wallet_router.get("/accounts", response_model=list[AccountResponse])
+async def get_my_accounts(
+    user_payload: dict = Depends(get_current_user_payload),
+    db: AsyncSession = Depends(get_db),
+):
+    user_id = int(user_payload.get("sub"))
+    service = WalletService(db)
+    return await service.get_user_accounts(user_id)

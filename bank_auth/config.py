@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     REDIS_URL: str
     KAFKA_BOOTSTRAP_SERVERS: str
 
+    INTERNAL_SECRET_TOKEN: str
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

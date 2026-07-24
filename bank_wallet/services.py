@@ -1,10 +1,13 @@
+import httpx
 import decimal
 from typing import Sequence
 from sqlalchemy import select, insert
 from pydantic import UUID4
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.dialects.postgresql import insert
+from fastapi import HTTPException, status
 
+from bank_wallet.config import settings
 from bank_wallet.exceptions import (
     InsufficientFundsError,
     CurrencyMismatchError,
@@ -47,6 +50,35 @@ class WalletService:
     def __init__(self, db_session: AsyncSession):
         self.db = db_session
         self.rates_provider = DatabaseRatesProvider(db_session)
+
+    async def _verify_user_status_http(self, user_id: int) -> None:
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(2.0, connect=1.0)) as client:
+                response = await client.get(
+                    f"{settings.AUTH_SERVICE_URL}/internal/users/{user_id}",
+                    headers={"X-Internal-Token": settings.INTERNAL_SECRET_TOKEN}
+                )
+
+                if response.status_code == 404:
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail=f"User {user_id} not found in authentication system"
+                    )
+
+                response.raise_for_status()
+                auth_data = response.json()
+
+                if not auth_data.get("is_active") or auth_data.get("is_banned"):
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail=f"Access denied: User {user_id} is inactive or banned"
+                    )
+
+        except httpx.HTTPError as e:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Authentication service is temporarily unavailable. Transaction aborted."
+            )
 
     async def get_commission_rate(self, operation_type: TransactionTypeEnum) -> decimal.Decimal:
         query = select(CommissionsTable.rate).where(CommissionsTable.operation_type == operation_type)
@@ -101,6 +133,8 @@ class WalletService:
             amount: decimal.Decimal,
             idempotency_key: UUID4
     ) -> TransactionTable:
+        await self._verify_user_status_http(user_id)
+
         rate = await self.get_commission_rate(TransactionTypeEnum.TRANSFER)
         commission = (amount * rate).quantize(decimal.Decimal("0.01"), rounding=decimal.ROUND_HALF_UP)
         total_deduction = amount + commission
@@ -125,6 +159,8 @@ class WalletService:
 
         if sender.user_id != user_id:
             raise AccessDeniedError("Access denied: You do not own the sender account")
+
+        await self._verify_user_status_http(receiver.user_id)
 
         if not sender.is_user_active or sender.is_user_banned:
             raise AccessDeniedError("Access denied: Sender account is inactive or banned")
@@ -258,7 +294,7 @@ class WalletService:
         )
 
         result = await self.db.execute(stmt)
-        await self.db.flush()
+        await self.db.commit()
         return result.scalar_one()
 
     async def get_all_accounts(
@@ -289,6 +325,11 @@ class WalletService:
         result = await self.db.execute(stmt)
         return result.scalars().all()
 
+    async def get_user_accounts(self, user_id: int) -> Sequence[AccountTable]:
+        stmt = select(AccountTable).where(AccountTable.user_id == user_id)
+        result = await self.db.execute(stmt)
+        return result.scalars().all()
+
     async def update_exchange_rate(
             self,
             from_currency: CurrencyEnum,
@@ -306,5 +347,5 @@ class WalletService:
         )
 
         result = await self.db.execute(stmt)
-        await self.db.flush()
+        await self.db.commit()
         return result.scalar_one()

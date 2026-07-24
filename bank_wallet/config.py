@@ -15,6 +15,9 @@ class Settings(BaseSettings):
 
     REDIS_URL: str
     KAFKA_BOOTSTRAP_SERVERS: str
+    AUTH_SERVICE_URL: str = "http://localhost:8000"
+
+    INTERNAL_SECRET_TOKEN: str
 
     DB_ECHO: bool = False
 
