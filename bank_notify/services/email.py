@@ -14,7 +14,8 @@ async def send_email(to_email: str, subject: str, html_content: str) -> None:
     async with aiosmtplib.SMTP(
             hostname=settings.SMTP_HOST,
             port=settings.SMTP_PORT,
-            use_tls=False
+            use_tls=(settings.SMTP_PORT == 465),
+            start_tls=(settings.SMTP_PORT == 587)
     ) as server:
         if settings.SMTP_USER and settings.SMTP_PASSWORD:
             await server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
